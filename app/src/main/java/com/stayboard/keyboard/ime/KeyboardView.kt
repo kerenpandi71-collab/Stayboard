@@ -64,7 +64,9 @@ class KeyboardView(context: Context) : View(context) {
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val rowCount = if (rows.isEmpty()) 4 else rows.size
-        setMeasuredDimension(width, dp(rowHeightDp * rowCount + 8f))
+        val rowTotal = dp(ROW_HEIGHT_DP * rowCount)
+        val spacing = dp(PAD_DP * 2 + GAP_DP * (rowCount - 1) + 8f)
+        setMeasuredDimension(width, rowTotal + spacing)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -108,9 +110,10 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     private fun drawPressPreviews(canvas: Canvas) {
+        val drawn = HashSet<Key>()
         for (index in 0 until pressedPointers.size()) {
             val key = pressedPointers.valueAt(index)
-            if (key.code < 0 || key.code == Codes.SPACE) continue
+            if (key.code < 0 || key.code == Codes.SPACE || !drawn.add(key)) continue
             var rect: RectF? = null
             for ((candidate, candidateRect) in keyRects) {
                 if (candidate === key) {
@@ -186,6 +189,7 @@ class KeyboardView(context: Context) : View(context) {
         val current = pressedPointers.get(pointerId)
         if (key == current) return
         cancelLongPress(pointerId)
+        longPressConsumed.remove(pointerId)
         if (current?.code == Codes.BACKSPACE) stopRepeat()
         if (key == null) {
             pressedPointers.delete(pointerId)
@@ -265,9 +269,9 @@ class KeyboardView(context: Context) : View(context) {
     private fun computeLayout(w: Int, h: Int) {
         keyRects.clear()
         if (rows.isEmpty() || w <= 0 || h <= 0) return
-        val pad = dp(3f)
-        val gap = dp(4f)
-        val rowHeight = (h - pad * 2 - gap * (rows.size - 1)) / rows.size
+        val pad = dp(PAD_DP)
+        val gap = dp(GAP_DP)
+        val rowHeight = (h - pad * 2 - gap * (rows.size - 1)).toFloat() / rows.size
         var top = pad.toFloat()
         for (rowKeys in rows) {
             var totalWeight = 0f
@@ -291,6 +295,8 @@ class KeyboardView(context: Context) : View(context) {
 
     private companion object {
         const val ROW_HEIGHT_DP = 56f
+        const val PAD_DP = 3f
+        const val GAP_DP = 4f
         const val REPEAT_DELAY_MS = 250L
         const val REPEAT_INTERVAL_MS = 40L
         const val LONG_PRESS_MS = 400L

@@ -246,8 +246,11 @@ class StayboardImeService : InputMethodService(), KeyboardView.OnKeyboardActionL
         }
     }
 
-    private fun onSuggestionPicked(word: String) {
+    private fun onSuggestionPicked(raw: String) {
         val ic = currentInputConnection ?: return
+        val word =
+            if (!symbolMode && shiftMode != ShiftMode.OFF) raw.replaceFirstChar { it.uppercaseChar() }
+            else raw
         composing.clear()
         composing.append(word)
         ic.setComposingText(composing, 1)
