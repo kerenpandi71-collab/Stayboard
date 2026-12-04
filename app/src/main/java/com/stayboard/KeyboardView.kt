@@ -116,16 +116,16 @@ class KeyboardView(context: Context, private val prefs: Prefs) : View(context) {
     private val cellRect = RectF()
 
     private val padH = dp(4f)
-    private val padTop = dp(6f)
-    private val padBottom = dp(6f)
+    private val padTop = dp(4f)
+    private val padBottom = dp(4f)
     private val gapX = dp(3f)
-    private val gapY = dp(4.5f)
+    private val gapY = dp(4f)
     private val radius = dp(8f)
     private var keyBorders = prefs.keyBorders
     private var gestureEnabled = prefs.gesture
     private val trailPath = Path()
     private var heightScale = prefs.keyHeight.coerceIn(80, 130) / 100f
-    private fun rowHeight() = dp(54f) * heightScale
+    private fun rowHeight() = dp(46f) * heightScale
 
     init {
         rows = Layouts.get(layoutId, prefs.numberRow)

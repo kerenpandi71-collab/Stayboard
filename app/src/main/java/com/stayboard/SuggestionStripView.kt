@@ -43,7 +43,7 @@ class SuggestionStripView(context: Context) : View(context) {
     private val medium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     private val slot = RectF()
 
-    fun preferredHeight() = dp(46f).toInt()
+    fun preferredHeight() = dp(40f).toInt()
 
     fun setSuggestions(list: List<Suggestion>) {
         suggestions = list
