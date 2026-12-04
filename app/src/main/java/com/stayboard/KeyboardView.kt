@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PointF
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.Handler
@@ -12,6 +14,7 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
@@ -29,12 +32,17 @@ class KeyboardView(context: Context, private val prefs: Prefs) : View(context) {
         fun onCursorMove(steps: Int)
         fun onKeyPress()
         fun onSpaceLongPress()
+        fun onDeleteSwipeStart()
+        fun onDeleteSwipe(words: Int)
+        fun onDeleteSwipeEnd(words: Int)
+        fun onGesture(trail: List<PointF>)
     }
 
     private class Key(val def: KeyDef, val rect: RectF)
 
-    private class Pointer(var key: Key, val downX: Float) {
+    private class Pointer(var key: Key, val downX: Float, val downY: Float) {
         var mode = MODE_NORMAL
+        val trail = ArrayList<PointF>()
         var lastX = downX
         var curX = downX
         var altIndex = 0
@@ -47,6 +55,8 @@ class KeyboardView(context: Context, private val prefs: Prefs) : View(context) {
         private const val MODE_ALTS = 1
         private const val MODE_CURSOR = 2
         private const val MODE_CONSUMED = 3
+        private const val MODE_GESTURE = 4
+        private const val MODE_DEL_SWIPE = 5
         private const val LONG_PRESS_MS = 450L
         private const val REPEAT_START_MS = 400L
         private val FUNC_TYPES = setOf(
@@ -112,6 +122,8 @@ class KeyboardView(context: Context, private val prefs: Prefs) : View(context) {
     private val gapY = dp(4.5f)
     private val radius = dp(8f)
     private var keyBorders = prefs.keyBorders
+    private var gestureEnabled = prefs.gesture
+    private val trailPath = Path()
     private var heightScale = prefs.keyHeight.coerceIn(80, 130) / 100f
     private fun rowHeight() = dp(54f) * heightScale
 
@@ -121,6 +133,7 @@ class KeyboardView(context: Context, private val prefs: Prefs) : View(context) {
 
     fun reload() {
         keyBorders = prefs.keyBorders
+        gestureEnabled = prefs.gesture
         heightScale = prefs.keyHeight.coerceIn(80, 130) / 100f
         rows = Layouts.get(layoutId, prefs.numberRow)
         requestLayout()
@@ -133,6 +146,27 @@ class KeyboardView(context: Context, private val prefs: Prefs) : View(context) {
         layoutId = id
         if (id != LayoutId.ALPHA) shiftState = 0
         reload()
+    }
+
+    /** Untuk gesture: kembalikan apakah huruf pertama perlu kapital, lalu matikan shift sekali-pakai. */
+    fun consumeShift(): Boolean {
+        val on = shiftState > 0
+        if (shiftState == 1) {
+            shiftState = 0
+            redraw()
+        }
+        return on
+    }
+
+    fun keyWidth(): Float = (width - padH * 2) / 10f
+
+    fun letterCenters(): Map<Char, PointF> {
+        val m = HashMap<Char, PointF>()
+        for (k in keys) {
+            val l = k.def.label
+            if (k.def.type == KeyType.CHAR && l.length == 1 && l[0] in 'a'..'z') m[l[0]] = PointF(k.rect.centerX(), k.rect.centerY())
+        }
+        return m
     }
 
     fun resetShift() {
@@ -231,15 +265,14 @@ class KeyboardView(context: Context, private val prefs: Prefs) : View(context) {
             pointers.remove(pid)
             commitChar(p.key.def.label)
         }
-        val p = Pointer(key, x)
+        val p = Pointer(key, x, y)
+        p.trail.add(PointF(x, y))
         pointers[id] = p
         listener?.onKeyPress()
         when (key.def.type) {
             KeyType.SHIFT -> shiftDown()
-            KeyType.DELETE -> {
-                listener?.onKey(KeyType.DELETE)
-                schedule(id, REPEAT_START_MS) { repeatDelete(id) }
-            }
+            // Backspace dikirim saat dilepas, supaya bisa digeser ke kiri untuk hapus per kata.
+            KeyType.DELETE -> schedule(id, REPEAT_START_MS) { repeatDelete(id) }
             KeyType.CHAR -> scheduleAlts(id, p)
             KeyType.SPACE -> schedule(id, 550L) {
                 val q = pointers[id]
@@ -263,15 +296,33 @@ class KeyboardView(context: Context, private val prefs: Prefs) : View(context) {
                     p.mode = MODE_CURSOR
                     p.lastX = x
                 }
+                KeyType.DELETE -> if (p.downX - x > dp(24f)) {
+                    cancelTimer(id)
+                    p.mode = MODE_DEL_SWIPE
+                    p.repeats = 0
+                    listener?.onDeleteSwipeStart()
+                    updateDeleteSwipe(p, x)
+                }
                 KeyType.CHAR -> {
-                    val k = findKey(x, y)
-                    if (k != null && k !== p.key && k.def.type == KeyType.CHAR) {
-                        p.key = k
-                        scheduleAlts(id, p)
+                    p.trail.add(PointF(x, y))
+                    if (canGesture(p) && hypot(x - p.downX, y - p.downY) > keyWidth() * 0.8f) {
+                        cancelTimer(id)
+                        p.mode = MODE_GESTURE
+                    } else {
+                        val k = findKey(x, y)
+                        if (k != null && k !== p.key && k.def.type == KeyType.CHAR && !canGesture(p)) {
+                            p.key = k
+                            scheduleAlts(id, p)
+                        }
                     }
                 }
                 else -> {}
             }
+            MODE_GESTURE -> {
+                val last = p.trail.last()
+                if (hypot(x - last.x, y - last.y) > dp(3f)) p.trail.add(PointF(x, y))
+            }
+            MODE_DEL_SWIPE -> updateDeleteSwipe(p, x)
             MODE_ALTS -> p.altIndex = altIndexAt(p, x)
             MODE_CURSOR -> {
                 val step = dp(11f)
@@ -290,13 +341,42 @@ class KeyboardView(context: Context, private val prefs: Prefs) : View(context) {
         val def = p.key.def
         when (p.mode) {
             MODE_ALTS -> commitChar(def.alts[altIndexAt(p, x)])
+            MODE_GESTURE -> {
+                if (pathLength(p.trail) < keyWidth() * 1.3f) {
+                    // Terlalu pendek untuk gesture: anggap ketukan di tombol terakhir.
+                    val last = p.trail.last()
+                    val k = findKey(last.x, last.y)
+                    if (k != null && k.def.type == KeyType.CHAR) commitChar(k.def.label)
+                } else {
+                    listener?.onGesture(ArrayList(p.trail))
+                }
+            }
+            MODE_DEL_SWIPE -> listener?.onDeleteSwipeEnd(p.repeats)
             MODE_NORMAL -> when (def.type) {
                 KeyType.CHAR -> commitChar(def.label)
                 KeyType.SHIFT -> shiftUp()
-                KeyType.DELETE -> {}
+                KeyType.DELETE -> listener?.onKey(KeyType.DELETE)
                 else -> listener?.onKey(def.type)
             }
             else -> {}
+        }
+    }
+
+    private fun canGesture(p: Pointer): Boolean =
+        gestureEnabled && layoutId == LayoutId.ALPHA && pointers.size == 1 &&
+            p.key.def.label.length == 1 && p.key.def.label[0] in 'a'..'z'
+
+    private fun pathLength(t: List<PointF>): Float {
+        var l = 0f
+        for (i in 1 until t.size) l += hypot(t[i].x - t[i - 1].x, t[i].y - t[i - 1].y)
+        return l
+    }
+
+    private fun updateDeleteSwipe(p: Pointer, x: Float) {
+        val steps = (((p.downX - x) - dp(24f)) / dp(26f)).toInt().coerceAtLeast(0) + if (p.downX - x > dp(24f)) 1 else 0
+        if (steps != p.repeats) {
+            p.repeats = steps
+            listener?.onDeleteSwipe(steps)
         }
     }
 
@@ -413,10 +493,11 @@ class KeyboardView(context: Context, private val prefs: Prefs) : View(context) {
         for (p in pointers.values) {
             if (p.mode == MODE_NORMAL && p.key.def.type == KeyType.CHAR) drawPreview(canvas, p.key)
             if (p.mode == MODE_ALTS) drawAlts(canvas, p)
+            if (p.mode == MODE_GESTURE) drawTrail(canvas, p.trail)
         }
     }
 
-    private fun isPressed(k: Key) = pointers.values.any { it.key === k }
+    private fun isPressed(k: Key) = pointers.values.any { it.key === k && it.mode != MODE_GESTURE }
 
     private fun labelFor(s: String) = if (shiftState > 0 && layoutId == LayoutId.ALPHA) s.uppercase() else s
 
@@ -488,6 +569,19 @@ class KeyboardView(context: Context, private val prefs: Prefs) : View(context) {
         popRect.set(left, bottom - h, left + w, bottom)
         drawBubble(c, popRect)
         drawText(c, labelFor(k.def.label), popRect.centerX(), popRect.centerY(), sp(28f), theme.text, false)
+    }
+
+    private fun drawTrail(c: Canvas, t: List<PointF>) {
+        if (t.size < 2) return
+        trailPath.reset()
+        trailPath.moveTo(t[0].x, t[0].y)
+        for (i in 1 until t.size) trailPath.lineTo(t[i].x, t[i].y)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = dp(5f)
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeJoin = Paint.Join.ROUND
+        paint.color = (theme.accent and 0x00FFFFFF) or (0xCC shl 24)
+        c.drawPath(trailPath, paint)
     }
 
     private fun drawAlts(c: Canvas, p: Pointer) {

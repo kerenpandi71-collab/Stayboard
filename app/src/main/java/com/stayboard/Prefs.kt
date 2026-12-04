@@ -50,6 +50,23 @@ class Prefs(ctx: Context) {
         get() = b("suggestions", true)
         set(v) = setB("suggestions", v)
 
+    var autocorrect: Boolean
+        get() = b("autocorrect", true)
+        set(v) = setB("autocorrect", v)
+
+    var nextWord: Boolean
+        get() = b("next_word", true)
+        set(v) = setB("next_word", v)
+
+    var gesture: Boolean
+        get() = b("gesture", true)
+        set(v) = setB("gesture", v)
+
+    /** Waktu terakhir kata yang dipelajari dihapus dari layar pengaturan. */
+    var userDictResetAt: Long
+        get() = sp.getLong("user_dict_reset_at", 0L)
+        set(v) = sp.edit().putLong("user_dict_reset_at", v).apply()
+
     var recentEmoji: List<String>
         get() = (sp.getString("recent_emoji", "") ?: "").split(" ").filter { it.isNotEmpty() }
         set(v) = sp.edit().putString("recent_emoji", v.joinToString(" ")).apply()

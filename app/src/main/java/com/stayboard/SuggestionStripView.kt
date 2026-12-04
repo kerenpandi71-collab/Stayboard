@@ -13,6 +13,9 @@ import android.view.View
 
 enum class ToolbarAction { EMOJI, CLIPBOARD, THEME, SETTINGS, HIDE }
 
+/** Satu saran: [word] yang dimasukkan, [display] yang ditampilkan (mis. kata asli dalam tanda kutip). */
+data class Suggestion(val word: String, val display: String = word)
+
 /** Baris atas ala Gboard: toolbar ikon saat diam, 3 saran kata saat mengetik. */
 class SuggestionStripView(context: Context) : View(context) {
 
@@ -28,7 +31,7 @@ class SuggestionStripView(context: Context) : View(context) {
             invalidate()
         }
 
-    private var suggestions: List<String> = emptyList()
+    private var suggestions: List<Suggestion> = emptyList()
     private var pressed = -1
     private val tools = listOf(ToolbarAction.EMOJI, ToolbarAction.CLIPBOARD, ToolbarAction.THEME, ToolbarAction.SETTINGS)
 
@@ -42,7 +45,7 @@ class SuggestionStripView(context: Context) : View(context) {
 
     fun preferredHeight() = dp(46f).toInt()
 
-    fun setSuggestions(list: List<String>) {
+    fun setSuggestions(list: List<Suggestion>) {
         suggestions = list
         pressed = -1
         invalidate()
@@ -106,7 +109,7 @@ class SuggestionStripView(context: Context) : View(context) {
             listener?.onToolbarAction(if (i < tools.size) tools[i] else ToolbarAction.HIDE)
         } else {
             val w = suggestions.getOrNull(i) ?: return
-            if (w.isNotBlank()) listener?.onSuggestionPicked(w)
+            if (w.word.isNotBlank()) listener?.onSuggestionPicked(w.word)
         }
     }
 
@@ -147,7 +150,7 @@ class SuggestionStripView(context: Context) : View(context) {
         canvas.drawRect(third * 2 - dp(0.5f), dh, third * 2 + dp(0.5f), height - dh, paint)
         textPaint.textSize = dp(16f)
         for (i in 0 until 3) {
-            val word = suggestions.getOrNull(i) ?: continue
+            val word = suggestions.getOrNull(i)?.display ?: continue
             if (word.isEmpty()) continue
             slotRect(i, slot)
             textPaint.typeface = if (i == 1) medium else regular

@@ -17,14 +17,24 @@ Keyboard Android buatan sendiri, dibangun dari nol dengan Kotlin — terinspiras
 - Shift, caps lock (ketuk shift dua kali), kapitalisasi otomatis
 - Geser spasi untuk memindah kursor, tekan lama spasi untuk ganti keyboard
 - Backspace auto-repeat, ditahan lama menghapus per kata
+- Geser backspace ke kiri untuk memilih lalu menghapus beberapa kata sekaligus
 - Spasi dua kali jadi titik
 - Enter cerdas (Go / Search / Send / Next / Done)
 - Layout huruf, simbol (?123), simbol lanjutan (=\<), dan numpad otomatis untuk kolom angka/telepon
 
-**Saran kata**
-- 3 saran di atas keyboard (Indonesia + Inggris), saran utama di tengah
-- Belajar dari kata yang sering kamu ketik
+**Saran kata, autocorrect & prediksi**
+- Kamus ±55 ribu kata Indonesia + Inggris (termasuk kata gaul chat seperti wkwk, otw, mager)
+- 3 saran di atas keyboard, saran utama di tengah
+- Autocorrect saat menekan spasi/tanda baca, memperhitungkan tombol yang bersebelahan
+  (kata asli ditampilkan dalam tanda kutip; tekan backspace sekali untuk membatalkan koreksi)
+- Prediksi kata berikutnya setelah spasi, makin pintar karena belajar pasangan kata yang kamu ketik
+- Kata baru dianggap dikenal setelah diketik 2 kali atau dipilih dari saran
 - Otomatis mati di kolom password, email, dan URL
+
+**Gesture typing**
+- Geser jari melewati huruf-huruf untuk mengetik satu kata, dengan jejak garis seperti Gboard
+- Spasi otomatis di antara kata gesture, kata alternatif muncul di baris saran
+- Backspace menghapus satu kata gesture sekaligus
 
 **Panel**
 - Emoji dengan kategori dan riwayat terakhir dipakai
@@ -43,11 +53,16 @@ Setiap push/PR juga dibangun otomatis oleh GitHub Actions — unduh APK dari tab
 2. Buka app → **Aktifkan Stayboard** (Settings → System → Languages & input).
 3. Set Stayboard sebagai keyboard default.
 
+## Kamus
+`app/src/main/assets/dict.tsv` dibangun dengan `tools/build_dict.py` dari
+[FrequencyWords](https://github.com/hermitdave/FrequencyWords) (MIT, data OpenSubtitles 2018).
+
 ## Roadmap
 - [x] Tema & key height settings
 - [x] Clipboard / emoji panel
-- [x] Saran kata dasar + belajar kata
-- [ ] Autocorrect + kamus bahasa Indonesia lengkap
-- [ ] Gesture typing (swipe)
+- [x] Saran kata + belajar kata
+- [x] Autocorrect + kamus Indonesia/Inggris
+- [x] Prediksi kata berikutnya
+- [x] Gesture typing (swipe)
 - [ ] Input suara
 - [ ] Model prediksi on-device (TFLite)

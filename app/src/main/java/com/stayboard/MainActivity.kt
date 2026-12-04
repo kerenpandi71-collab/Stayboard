@@ -102,12 +102,16 @@ class MainActivity : Activity() {
 
         section("Mengetik")
         switch("Saran kata", prefs.suggestions) { prefs.suggestions = it }
+        switch("Koreksi otomatis", prefs.autocorrect) { prefs.autocorrect = it }
+        switch("Prediksi kata berikutnya", prefs.nextWord) { prefs.nextWord = it }
+        switch("Ketik dengan geser (gesture)", prefs.gesture) { prefs.gesture = it }
         switch("Kapitalisasi otomatis", prefs.autoCap) { prefs.autoCap = it }
         switch("Spasi dua kali jadi titik", prefs.doubleSpacePeriod) { prefs.doubleSpacePeriod = it }
         switch("Getar saat tombol ditekan", prefs.haptic) { prefs.haptic = it }
         switch("Suara saat tombol ditekan", prefs.sound) { prefs.sound = it }
         root.addView(button("Hapus kata yang dipelajari") {
-            Suggest(this).clear()
+            UserDict.deleteAll(this)
+            prefs.userDictResetAt = System.currentTimeMillis()
             Toast.makeText(this, "Kata yang dipelajari sudah dihapus", Toast.LENGTH_SHORT).show()
         }, lp(top = 16))
     }
