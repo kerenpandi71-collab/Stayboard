@@ -106,8 +106,6 @@ class StayboardImeService : InputMethodService(), KeyboardView.OnKeyboardActionL
 
     private fun isNormalText(info: EditorInfo): Boolean {
         val inputType = info.inputType
-        val flags = inputType and InputType.TYPE_MASK_FLAGS
-        if (flags and InputType.TYPE_TEXT_FLAG_NO_AUTO_CAPS != 0) return false
         return when (inputType and InputType.TYPE_MASK_CLASS) {
             InputType.TYPE_CLASS_TEXT -> {
                 val variation = inputType and InputType.TYPE_MASK_VARIATION
