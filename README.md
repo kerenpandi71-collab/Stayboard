@@ -24,7 +24,8 @@ Setiap push/PR juga dibangun otomatis oleh GitHub Actions — unduh APK dari tab
 3. Set Stayboard sebagai keyboard default.
 
 ## Roadmap
-- [ ] Autocorrect + kamus bahasa Indonesia
+- [x] Autocorrect + kamus bahasa Indonesia (on-device)
+- [x] Long-press angka di baris atas
 - [ ] Gesture typing (swipe)
 - [ ] Tema & key height settings
 - [ ] Clipboard / emoji panel

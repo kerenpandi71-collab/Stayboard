@@ -5,11 +5,23 @@ import android.os.SystemClock
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.widget.LinearLayout
+import com.stayboard.keyboard.R
 
 class StayboardImeService : InputMethodService(), KeyboardView.OnKeyboardActionListener {
 
     private lateinit var keyboardView: KeyboardView
+    private lateinit var suggestionBar: SuggestionBar
+
+    private val composing = StringBuilder()
+
+    private val suggestEngine: SuggestEngine by lazy {
+        val words = resources.openRawResource(R.raw.wordlist_id)
+            .bufferedReader().use { it.readLines() }
+        SuggestEngine(words)
+    }
 
     private var symbolMode = false
 
@@ -19,11 +31,27 @@ class StayboardImeService : InputMethodService(), KeyboardView.OnKeyboardActionL
     private var lastShiftTapTime = 0L
 
     override fun onCreateInputView(): View {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(android.graphics.Color.parseColor("#14171C"))
+        }
+        suggestionBar = SuggestionBar(this) { onSuggestionPicked(it) }
         keyboardView = KeyboardView(this)
         keyboardView.setOnKeyboardActionListener(this)
         keyboardView.setLayout(currentRows())
         keyboardView.setShifted(shiftMode != ShiftMode.OFF)
-        return keyboardView
+        container.addView(
+            suggestionBar,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42))
+        )
+        container.addView(
+            keyboardView,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+        return container
     }
 
     override fun onEvaluateFullscreenMode(): Boolean = false
@@ -32,8 +60,33 @@ class StayboardImeService : InputMethodService(), KeyboardView.OnKeyboardActionL
         super.onStartInputView(info, restarting)
         symbolMode = false
         shiftMode = if (info.initialCapsMode != 0 && isNormalText(info)) ShiftMode.ON else ShiftMode.OFF
+        composing.clear()
+        suggestionBar.setSuggestions(emptyList())
         keyboardView.setLayout(currentRows())
         keyboardView.setShifted(shiftMode != ShiftMode.OFF)
+    }
+
+    override fun onFinishInput() {
+        composing.clear()
+        if (::suggestionBar.isInitialized) suggestionBar.setSuggestions(emptyList())
+        super.onFinishInput()
+    }
+
+    override fun onUpdateSelection(
+        oldSelStart: Int,
+        oldSelEnd: Int,
+        newSelStart: Int,
+        newSelEnd: Int,
+        candidatesStart: Int,
+        candidatesEnd: Int,
+    ) {
+        super.onUpdateSelection(
+            oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd
+        )
+        if (candidatesStart < 0 && composing.isNotEmpty()) {
+            composing.clear()
+            suggestionBar.setSuggestions(emptyList())
+        }
     }
 
     override fun onKey(code: Int, text: String) {
@@ -63,12 +116,26 @@ class StayboardImeService : InputMethodService(), KeyboardView.OnKeyboardActionL
     }
 
     private fun switchMode() {
+        finishComposing()
         symbolMode = !symbolMode
         keyboardView.setLayout(currentRows())
     }
 
     private fun handleBackspace() {
-        currentInputConnection?.deleteSurroundingText(1, 0)
+        val ic = currentInputConnection ?: return
+        if (composing.isNotEmpty()) {
+            composing.deleteCharAt(composing.length - 1)
+            if (composing.isEmpty()) {
+                ic.setComposingText("", 1)
+                ic.finishComposingText()
+                suggestionBar.setSuggestions(emptyList())
+            } else {
+                ic.setComposingText(composing, 1)
+                updateSuggestions()
+            }
+        } else {
+            ic.deleteSurroundingText(1, 0)
+        }
     }
 
     private fun handleEnter() {
@@ -79,13 +146,21 @@ class StayboardImeService : InputMethodService(), KeyboardView.OnKeyboardActionL
             EditorInfo.IME_ACTION_SEARCH,
             EditorInfo.IME_ACTION_SEND,
             EditorInfo.IME_ACTION_NEXT,
-            EditorInfo.IME_ACTION_DONE -> currentInputConnection?.performEditorAction(action)
-            else -> sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+            EditorInfo.IME_ACTION_DONE -> {
+                finishComposing()
+                currentInputConnection?.performEditorAction(action)
+            }
+            else -> {
+                finishComposing()
+                sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+            }
         }
     }
 
     private fun handleSpace() {
         val ic = currentInputConnection ?: return
+        applyAutoCorrection()
+        finishComposing()
         ic.commitText(" ", 1)
         val before = ic.getTextBeforeCursor(2, 0)
         if (before == ". " || before == "! " || before == "? ") {
@@ -96,11 +171,48 @@ class StayboardImeService : InputMethodService(), KeyboardView.OnKeyboardActionL
 
     private fun handleCharacter(code: Int, text: String) {
         val ic = currentInputConnection ?: return
-        val committed = if (text.isNotEmpty()) text else String(Character.toChars(code))
-        ic.commitText(committed, 1)
+        val ch = if (text.isNotEmpty()) text[0] else code.toChar()
+        if (ch.isLetter()) {
+            composing.append(ch)
+            ic.setComposingText(composing, 1)
+            updateSuggestions()
+        } else {
+            finishComposing()
+            ic.commitText(ch.toString(), 1)
+        }
         if (!symbolMode && shiftMode != ShiftMode.LOCKED) {
             shiftMode = ShiftMode.OFF
             keyboardView.setShifted(false)
+        }
+    }
+
+    private fun onSuggestionPicked(word: String) {
+        val ic = currentInputConnection ?: return
+        composing.clear()
+        composing.append(word)
+        ic.setComposingText(composing, 1)
+        finishComposing()
+    }
+
+    private fun applyAutoCorrection() {
+        if (composing.isEmpty()) return
+        val correction = suggestEngine.bestCorrection(composing.toString()) ?: return
+        currentInputConnection?.setComposingText(correction, 1)
+        composing.clear()
+        composing.append(correction)
+    }
+
+    private fun finishComposing() {
+        composing.clear()
+        currentInputConnection?.finishComposingText()
+        suggestionBar.setSuggestions(emptyList())
+    }
+
+    private fun updateSuggestions() {
+        if (composing.isEmpty()) {
+            suggestionBar.setSuggestions(emptyList())
+        } else {
+            suggestionBar.setSuggestions(suggestEngine.suggest(composing.toString(), 3))
         }
     }
 
@@ -116,6 +228,8 @@ class StayboardImeService : InputMethodService(), KeyboardView.OnKeyboardActionL
             else -> false
         }
     }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private companion object {
         const val DOUBLE_TAP_MS = 350L

@@ -12,7 +12,7 @@ object Codes {
 object KeyboardLayouts {
 
     fun letters(): List<List<Key>> = listOf(
-        row("qwertyuiop"),
+        row("qwertyuiop", "1234567890"),
         paddedRow("asdfghjkl"),
         listOf(
             special(Codes.SHIFT, "⇧", weight = 1.5f)
@@ -44,9 +44,10 @@ object KeyboardLayouts {
         )
     )
 
-    private fun row(chars: String): List<Key> = chars.map { ch ->
+    private fun row(chars: String, alts: String? = null): List<Key> = chars.mapIndexed { index, ch ->
         val upper = ch.uppercaseChar().toString()
-        Key(ch.code, ch.toString(), ch.toString(), upper, upper)
+        val alt = alts?.getOrNull(index)?.toString()
+        Key(ch.code, ch.toString(), ch.toString(), upper, upper, alt = alt)
     }
 
     private fun paddedRow(chars: String): List<Key> =

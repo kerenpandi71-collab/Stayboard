@@ -7,4 +7,5 @@ class Key(
     val shiftedLabel: String = label,
     val shiftedOutput: String = output,
     val weight: Float = 1f,
+    val alt: String? = null,
 )

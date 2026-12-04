@@ -22,15 +22,17 @@ class KeyboardView(context: Context) : View(context) {
     private var rows: List<List<Key>> = emptyList()
     private val keyRects = ArrayList<Pair<Key, RectF>>()
     private val pressedPointers = SparseArray<Key>()
+    private val longPressConsumed = HashSet<Int>()
+    private val longPressRunnables = HashMap<Int, Runnable>()
 
     private val handler = Handler(Looper.getMainLooper())
     private var repeatRunnable: Runnable? = null
 
     private var shifted = false
 
-    private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val keyRadius = dp(8f).toFloat()
 
     fun setOnKeyboardActionListener(listener: OnKeyboardActionListener) {
@@ -85,6 +87,14 @@ class KeyboardView(context: Context) : View(context) {
                 val y = rect.centerY() - (textPaint.ascent() + textPaint.descent()) / 2f
                 canvas.drawText(label, x, y, textPaint)
             }
+
+            if (!shifted && key.alt != null) {
+                hintPaint.textSize = sp(11f)
+                hintPaint.color = Color.parseColor("#8892A0")
+                val hintX = rect.right - dp(7f) - hintPaint.measureText(key.alt)
+                val hintY = rect.top + dp(7f) - hintPaint.ascent()
+                canvas.drawText(key.alt, hintX, hintY, hintPaint)
+            }
         }
     }
 
@@ -114,6 +124,7 @@ class KeyboardView(context: Context) : View(context) {
 
     override fun onDetachedFromWindow() {
         stopRepeat()
+        clearLongPress()
         super.onDetachedFromWindow()
     }
 
@@ -122,6 +133,7 @@ class KeyboardView(context: Context) : View(context) {
         pressedPointers.put(pointerId, key)
         performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         if (key.code == Codes.BACKSPACE) startRepeat()
+        scheduleLongPress(pointerId, key)
         invalidate()
     }
 
@@ -129,6 +141,7 @@ class KeyboardView(context: Context) : View(context) {
         val key = keyAt(x, y)
         val current = pressedPointers.get(pointerId)
         if (key == current) return
+        cancelLongPress(pointerId)
         if (current?.code == Codes.BACKSPACE) stopRepeat()
         if (key == null) {
             pressedPointers.delete(pointerId)
@@ -136,22 +149,49 @@ class KeyboardView(context: Context) : View(context) {
             pressedPointers.put(pointerId, key)
             performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             if (key.code == Codes.BACKSPACE) startRepeat()
+            scheduleLongPress(pointerId, key)
         }
         invalidate()
     }
 
     private fun handlePointerUp(pointerId: Int) {
+        cancelLongPress(pointerId)
         val key = pressedPointers.get(pointerId) ?: return
         pressedPointers.delete(pointerId)
         if (key.code == Codes.BACKSPACE) stopRepeat()
-        listener?.onKey(key.code, if (shifted) key.shiftedOutput else key.output)
+        if (!longPressConsumed.remove(pointerId)) {
+            listener?.onKey(key.code, if (shifted) key.shiftedOutput else key.output)
+        }
         invalidate()
     }
 
     private fun clearPressed() {
         pressedPointers.clear()
         stopRepeat()
+        clearLongPress()
         invalidate()
+    }
+
+    private fun scheduleLongPress(pointerId: Int, key: Key) {
+        val alt = key.alt ?: return
+        cancelLongPress(pointerId)
+        val runnable = Runnable {
+            longPressConsumed.add(pointerId)
+            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            listener?.onKey(alt[0].code, alt)
+        }
+        longPressRunnables[pointerId] = runnable
+        handler.postDelayed(runnable, LONG_PRESS_MS)
+    }
+
+    private fun cancelLongPress(pointerId: Int) {
+        longPressRunnables.remove(pointerId)?.let { handler.removeCallbacks(it) }
+    }
+
+    private fun clearLongPress() {
+        for (runnable in longPressRunnables.values) handler.removeCallbacks(runnable)
+        longPressRunnables.clear()
+        longPressConsumed.clear()
     }
 
     private fun keyAt(x: Float, y: Float): Key? {
@@ -209,5 +249,6 @@ class KeyboardView(context: Context) : View(context) {
         const val ROW_HEIGHT_DP = 56f
         const val REPEAT_DELAY_MS = 350L
         const val REPEAT_INTERVAL_MS = 50L
+        const val LONG_PRESS_MS = 400L
     }
 }
