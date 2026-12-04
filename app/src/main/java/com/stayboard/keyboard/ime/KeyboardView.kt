@@ -125,10 +125,10 @@ class KeyboardView(context: Context) : View(context) {
             val bubbleWidth = keyRect.width() * 1.2f
             val bubbleHeight = keyRect.height() + dp(10f)
             var left = keyRect.centerX() - bubbleWidth / 2f
-            if (left < dp(2f)) left = dp(2f)
+            if (left < dp(2f)) left = dp(2f).toFloat()
             if (left + bubbleWidth > width - dp(2f)) left = width - dp(2f) - bubbleWidth
             var top = keyRect.top - dp(16f)
-            if (top < dp(2f)) top = dp(2f)
+            if (top < dp(2f)) top = dp(2f).toFloat()
             val bubble = RectF(left, top, left + bubbleWidth, top + bubbleHeight)
 
             bubblePaint.color = Color.parseColor("#4C566A")
