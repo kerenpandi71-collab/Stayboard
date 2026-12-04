@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.util.TypedValue
+import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -43,7 +44,7 @@ class SuggestionBar(
         slot.setTextColor(Color.parseColor("#E6EAF0"))
         slot.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
         slot.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-        slot.gravity = CENTER
+        slot.gravity = Gravity.CENTER
         slot.setSingleLine()
         slot.setPadding(dp(6), dp(10), dp(6), dp(10))
         slot.setOnClickListener { view ->
