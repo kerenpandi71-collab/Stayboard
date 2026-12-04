@@ -28,7 +28,8 @@ class SuggestEngine(rawWords: List<String>) {
         for (entry in entries) {
             val distance = boundedDistance(query, entry.word, MAX_DISTANCE) ?: continue
             val prefixPenalty = if (entry.word.startsWith(query)) 0 else 1
-            scored.add(Triple(distance * 2 + prefixPenalty, entry.rank, entry.word))
+            val lengthPenalty = kotlin.math.abs(entry.word.length - query.length)
+            scored.add(Triple(distance * 2 + prefixPenalty + lengthPenalty, entry.rank, entry.word))
         }
         scored.sortWith(compareBy({ it.first }, { it.second }))
         val results = ArrayList<String>()
@@ -42,7 +43,19 @@ class SuggestEngine(rawWords: List<String>) {
     fun bestCorrection(input: String): String? {
         val query = input.trim().lowercase()
         if (query.length < 3 || isKnown(query)) return null
-        return suggest(query, 1).firstOrNull()
+        val limit = if (query.length <= 4) 1 else 2
+        val first = query[0]
+        var best: Pair<Int, String>? = null
+        for (entry in entries) {
+            val word = entry.word
+            if (word.isEmpty() || word[0] != first) continue
+            val distance = boundedDistance(query, word, limit) ?: continue
+            val score = distance * 10000 +
+                kotlin.math.abs(word.length - query.length) * 100 +
+                entry.rank
+            if (best == null || score < best.first) best = score to word
+        }
+        return best?.second
     }
 
     private fun boundedDistance(a: String, b: String, limit: Int): Int? {

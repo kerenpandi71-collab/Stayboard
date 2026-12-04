@@ -11,6 +11,8 @@ object Codes {
 
 object KeyboardLayouts {
 
+    fun digitRow(): List<Key> = row("1234567890")
+
     fun letters(): List<List<Key>> = listOf(
         row("qwertyuiop", "1234567890"),
         paddedRow("asdfghjkl"),

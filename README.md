@@ -26,6 +26,8 @@ Setiap push/PR juga dibangun otomatis oleh GitHub Actions — unduh APK dari tab
 ## Roadmap
 - [x] Autocorrect + kamus bahasa Indonesia (on-device)
 - [x] Long-press angka di baris atas
+- [x] Toolbar: resize keyboard, baris angka opsional, tombol settings
+- [x] Autocorrect presisi: huruf pertama dipertahankan, jarak adaptif
 - [ ] Gesture typing (swipe)
 - [ ] Tema & key height settings
 - [ ] Clipboard / emoji panel

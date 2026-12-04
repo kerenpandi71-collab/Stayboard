@@ -1,5 +1,6 @@
 package com.stayboard.keyboard.ime
 
+import android.content.Intent
 import android.inputmethodservice.InputMethodService
 import android.os.SystemClock
 import android.text.InputType
@@ -8,14 +9,20 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.LinearLayout
+import com.stayboard.keyboard.MainActivity
 import com.stayboard.keyboard.R
 
 class StayboardImeService : InputMethodService(), KeyboardView.OnKeyboardActionListener {
 
     private lateinit var keyboardView: KeyboardView
     private lateinit var suggestionBar: SuggestionBar
+    private lateinit var toolbar: KeyboardToolbar
 
     private val composing = StringBuilder()
+
+    private val prefs by lazy {
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+    }
 
     private val suggestEngine: SuggestEngine by lazy {
         val words = resources.openRawResource(R.raw.wordlist_id)
@@ -24,6 +31,8 @@ class StayboardImeService : InputMethodService(), KeyboardView.OnKeyboardActionL
     }
 
     private var symbolMode = false
+    private var heightIndex = 1
+    private var numberRowEnabled = false
 
     private enum class ShiftMode { OFF, ON, LOCKED }
 
@@ -31,15 +40,30 @@ class StayboardImeService : InputMethodService(), KeyboardView.OnKeyboardActionL
     private var lastShiftTapTime = 0L
 
     override fun onCreateInputView(): View {
+        heightIndex = prefs.getInt(KEY_HEIGHT_INDEX, 1)
+        numberRowEnabled = prefs.getBoolean(KEY_NUMBER_ROW, false)
+
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(android.graphics.Color.parseColor("#14171C"))
         }
+        toolbar = KeyboardToolbar(
+            this,
+            onResize = { cycleKeyboardHeight() },
+            onToggleNumberRow = { toggleNumberRow() },
+            onOpenSettings = { openSettings() }
+        )
+        toolbar.setNumberRowActive(numberRowEnabled)
         suggestionBar = SuggestionBar(this) { onSuggestionPicked(it) }
         keyboardView = KeyboardView(this)
         keyboardView.setOnKeyboardActionListener(this)
+        keyboardView.setHeightFactor(HEIGHT_FACTORS[heightIndex])
         keyboardView.setLayout(currentRows())
         keyboardView.setShifted(shiftMode != ShiftMode.OFF)
+        container.addView(
+            toolbar,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40))
+        )
         container.addView(
             suggestionBar,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42))
@@ -52,6 +76,25 @@ class StayboardImeService : InputMethodService(), KeyboardView.OnKeyboardActionL
             )
         )
         return container
+    }
+
+    private fun cycleKeyboardHeight() {
+        heightIndex = (heightIndex + 1) % HEIGHT_FACTORS.size
+        prefs.edit().putInt(KEY_HEIGHT_INDEX, heightIndex).apply()
+        keyboardView.setHeightFactor(HEIGHT_FACTORS[heightIndex])
+    }
+
+    private fun toggleNumberRow() {
+        numberRowEnabled = !numberRowEnabled
+        prefs.edit().putBoolean(KEY_NUMBER_ROW, numberRowEnabled).apply()
+        toolbar.setNumberRowActive(numberRowEnabled)
+        keyboardView.setLayout(currentRows())
+    }
+
+    private fun openSettings() {
+        val intent = Intent(this, MainActivity::class.java)
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        startActivity(intent)
     }
 
     override fun onEvaluateFullscreenMode(): Boolean = false
@@ -100,8 +143,14 @@ class StayboardImeService : InputMethodService(), KeyboardView.OnKeyboardActionL
         }
     }
 
-    private fun currentRows(): List<List<Key>> =
-        if (symbolMode) KeyboardLayouts.symbols() else KeyboardLayouts.letters()
+    private fun currentRows(): List<List<Key>> {
+        val base = if (symbolMode) KeyboardLayouts.symbols() else KeyboardLayouts.letters()
+        return if (numberRowEnabled && !symbolMode) {
+            listOf(KeyboardLayouts.digitRow()) + base
+        } else {
+            base
+        }
+    }
 
     private fun toggleShift() {
         val now = SystemClock.uptimeMillis()
@@ -177,6 +226,7 @@ class StayboardImeService : InputMethodService(), KeyboardView.OnKeyboardActionL
             ic.setComposingText(composing, 1)
             updateSuggestions()
         } else {
+            applyAutoCorrection()
             finishComposing()
             ic.commitText(ch.toString(), 1)
         }
@@ -233,5 +283,9 @@ class StayboardImeService : InputMethodService(), KeyboardView.OnKeyboardActionL
 
     private companion object {
         const val DOUBLE_TAP_MS = 350L
+        const val PREFS_NAME = "stayboard_prefs"
+        const val KEY_HEIGHT_INDEX = "height_index"
+        const val KEY_NUMBER_ROW = "number_row"
+        val HEIGHT_FACTORS = floatArrayOf(0.85f, 1.0f, 1.15f)
     }
 }

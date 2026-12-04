@@ -29,6 +29,7 @@ class KeyboardView(context: Context) : View(context) {
     private var repeatRunnable: Runnable? = null
 
     private var shifted = false
+    private var rowHeightDp = ROW_HEIGHT_DP
 
     private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -53,10 +54,16 @@ class KeyboardView(context: Context) : View(context) {
         }
     }
 
+    fun setHeightFactor(factor: Float) {
+        rowHeightDp = ROW_HEIGHT_DP * factor
+        requestLayout()
+        invalidate()
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val rowCount = if (rows.isEmpty()) 4 else rows.size
-        setMeasuredDimension(width, dp(ROW_HEIGHT_DP * rowCount + 8f))
+        setMeasuredDimension(width, dp(rowHeightDp * rowCount + 8f))
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
