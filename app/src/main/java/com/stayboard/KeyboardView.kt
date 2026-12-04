@@ -47,7 +47,7 @@ class KeyboardView(context: Context, private val prefs: Prefs) : View(context) {
         private const val MODE_ALTS = 1
         private const val MODE_CURSOR = 2
         private const val MODE_CONSUMED = 3
-        private const val LONG_PRESS_MS = 350L
+        private const val LONG_PRESS_MS = 450L
         private const val REPEAT_START_MS = 400L
         private val FUNC_TYPES = setOf(
             KeyType.SHIFT, KeyType.DELETE, KeyType.SYMBOLS, KeyType.SYMBOLS2, KeyType.ALPHA, KeyType.EMOJI,
@@ -55,20 +55,28 @@ class KeyboardView(context: Context, private val prefs: Prefs) : View(context) {
     }
 
     var listener: Listener? = null
+
+    /** Lapisan terpisah untuk pop-up, supaya tidak meninggalkan bekas gambar di luar area keyboard. */
+    var popupLayer: View? = null
+
+    private fun redraw() {
+        super.invalidate()
+        popupLayer?.invalidate()
+    }
     var theme: KeyboardTheme = KeyboardTheme.light()
         set(value) {
             field = value
-            invalidate()
+            redraw()
         }
     var spaceLabel: String = ""
         set(value) {
             field = value
-            invalidate()
+            redraw()
         }
     var enterIcon: EnterIcon = EnterIcon.RETURN
         set(value) {
             field = value
-            invalidate()
+            redraw()
         }
 
     var layoutId: LayoutId = LayoutId.ALPHA
@@ -103,17 +111,21 @@ class KeyboardView(context: Context, private val prefs: Prefs) : View(context) {
     private val gapX = dp(3f)
     private val gapY = dp(4.5f)
     private val radius = dp(8f)
-    private fun rowHeight() = dp(54f) * prefs.keyHeight.coerceIn(80, 130) / 100f
+    private var keyBorders = prefs.keyBorders
+    private var heightScale = prefs.keyHeight.coerceIn(80, 130) / 100f
+    private fun rowHeight() = dp(54f) * heightScale
 
     init {
         rows = Layouts.get(layoutId, prefs.numberRow)
     }
 
     fun reload() {
+        keyBorders = prefs.keyBorders
+        heightScale = prefs.keyHeight.coerceIn(80, 130) / 100f
         rows = Layouts.get(layoutId, prefs.numberRow)
         requestLayout()
         layoutKeys()
-        invalidate()
+        redraw()
     }
 
     fun setLayout(id: LayoutId) {
@@ -125,7 +137,7 @@ class KeyboardView(context: Context, private val prefs: Prefs) : View(context) {
 
     fun resetShift() {
         shiftState = 0
-        invalidate()
+        redraw()
     }
 
     fun desiredHeight(): Int = (padTop + padBottom + rows.size * rowHeight()).toInt()
@@ -168,7 +180,7 @@ class KeyboardView(context: Context, private val prefs: Prefs) : View(context) {
         val n = if (caps) 1 else 0
         if (n != shiftState) {
             shiftState = n
-            invalidate()
+            redraw()
         }
     }
 
@@ -206,7 +218,7 @@ class KeyboardView(context: Context, private val prefs: Prefs) : View(context) {
             }
             MotionEvent.ACTION_CANCEL -> cancelAllPointers()
         }
-        invalidate()
+        redraw()
         return true
     }
 
@@ -234,7 +246,7 @@ class KeyboardView(context: Context, private val prefs: Prefs) : View(context) {
                 if (q != null && q.mode == MODE_NORMAL) {
                     q.mode = MODE_CONSUMED
                     listener?.onSpaceLongPress()
-                    invalidate()
+                    redraw()
                 }
             }
             else -> {}
@@ -328,7 +340,7 @@ class KeyboardView(context: Context, private val prefs: Prefs) : View(context) {
                 q.altRect = computeAltRect(q.key)
                 q.altIndex = altIndexAt(q, q.curX)
                 listener?.onKeyPress()
-                invalidate()
+                redraw()
             }
         }
     }
@@ -382,7 +394,7 @@ class KeyboardView(context: Context, private val prefs: Prefs) : View(context) {
         for (r in timers.values) handler.removeCallbacks(r)
         timers.clear()
         pointers.clear()
-        invalidate()
+        redraw()
     }
 
     override fun onDetachedFromWindow() {
@@ -394,6 +406,10 @@ class KeyboardView(context: Context, private val prefs: Prefs) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         for (k in keys) drawKey(canvas, k)
+    }
+
+    /** Digambar oleh PopupLayer, di atas toolbar dan keyboard. */
+    fun drawPopups(canvas: Canvas) {
         for (p in pointers.values) {
             if (p.mode == MODE_NORMAL && p.key.def.type == KeyType.CHAR) drawPreview(canvas, p.key)
             if (p.mode == MODE_ALTS) drawAlts(canvas, p)
@@ -417,9 +433,9 @@ class KeyboardView(context: Context, private val prefs: Prefs) : View(context) {
             isFunc -> if (pressed) t.funcPressed else t.func
             else -> if (pressed) t.keyPressed else t.key
         }
-        if (prefs.keyBorders || isAccent || pressed) {
+        if (keyBorders || isAccent || pressed) {
             paint.style = Paint.Style.FILL
-            if (prefs.keyBorders && t.shadow != 0) {
+            if (keyBorders && t.shadow != 0) {
                 paint.color = t.shadow
                 c.drawRoundRect(r.left, r.top + dp(1f), r.right, r.bottom + dp(1f), radius, radius, paint)
             }

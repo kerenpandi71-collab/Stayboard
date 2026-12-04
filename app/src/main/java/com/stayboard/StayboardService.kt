@@ -34,6 +34,8 @@ class StayboardService : InputMethodService(),
     private var strip: SuggestionStripView? = null
     private var kb: KeyboardView? = null
     private var panel: View? = null
+    private var popupLayer: View? = null
+    private var vibrator: Vibrator? = null
 
     private val composing = StringBuilder()
     private var composingEnabled = false
@@ -66,15 +68,8 @@ class StayboardService : InputMethodService(),
 
     override fun onCreateInputView(): View {
         theme = KeyboardTheme.resolve(this, prefs)
-        val root = FrameLayout(this).apply {
-            clipChildren = false
-            clipToPadding = false
-        }
-        val area = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            clipChildren = false
-            clipToPadding = false
-        }
+        val root = FrameLayout(this)
+        val area = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val s = SuggestionStripView(this).also { it.listener = this }
         val k = KeyboardView(this, prefs).also {
             it.listener = this
@@ -83,6 +78,10 @@ class StayboardService : InputMethodService(),
         area.addView(s, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, s.preferredHeight()))
         area.addView(k, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         root.addView(area, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val layer = PopupLayer(this, k)
+        k.popupLayer = layer
+        root.addView(layer, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        popupLayer = layer
         container = root
         keyboardArea = area
         strip = s
@@ -227,6 +226,7 @@ class StayboardService : InputMethodService(),
         panel?.let { container?.removeView(it) }
         panel = null
         keyboardArea?.visibility = View.VISIBLE
+        popupLayer?.visibility = View.VISIBLE
     }
 
     private fun showPanel(v: View) {
@@ -236,6 +236,7 @@ class StayboardService : InputMethodService(),
         panel?.let { root.removeView(it) }
         panel = v
         keyboardArea?.visibility = View.INVISIBLE
+        popupLayer?.visibility = View.GONE
         root.addView(v, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
 
@@ -253,7 +254,7 @@ class StayboardService : InputMethodService(),
 
     @Suppress("DEPRECATION")
     private fun vibrate() {
-        val v = getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator ?: return
+        val v = vibrator ?: (getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator)?.also { vibrator = it } ?: return
         if (!v.hasVibrator()) return
         if (Build.VERSION.SDK_INT >= 26) {
             v.vibrate(VibrationEffect.createOneShot(12L, if (v.hasAmplitudeControl()) 70 else VibrationEffect.DEFAULT_AMPLITUDE))
@@ -275,12 +276,14 @@ class StayboardService : InputMethodService(),
             composing.append(text)
             ic.setComposingText(composing, 1)
         } else {
+            ic.beginBatchEdit()
             commitComposing(true)
             ic.commitText(text, 1)
+            ic.endBatchEdit()
         }
         lastSpaceTime = 0L
         updateSuggestions()
-        updateShift()
+        // Kapitalisasi otomatis diperbarui di onUpdateSelection, jadi tidak perlu tanya editor di sini.
     }
 
     override fun onKey(type: KeyType) {
@@ -290,16 +293,19 @@ class StayboardService : InputMethodService(),
             KeyType.DELETE -> handleDelete()
             KeyType.SPACE -> {
                 val now = SystemClock.uptimeMillis()
-                val before = ic.getTextBeforeCursor(2, 0)?.toString() ?: ""
-                if (prefs.doubleSpacePeriod && composing.isEmpty() && now - lastSpaceTime < 450 &&
+                val maybeDouble = prefs.doubleSpacePeriod && composing.isEmpty() && now - lastSpaceTime < 450
+                val before = if (maybeDouble) ic.getTextBeforeCursor(2, 0)?.toString() ?: "" else ""
+                if (maybeDouble &&
                     before.length == 2 && before[1] == ' ' && before[0].isLetterOrDigit()
                 ) {
                     ic.deleteSurroundingText(1, 0)
                     ic.commitText(". ", 1)
                     lastSpaceTime = 0L
                 } else {
+                    ic.beginBatchEdit()
                     commitComposing(true)
                     ic.commitText(" ", 1)
+                    ic.endBatchEdit()
                     lastSpaceTime = now
                 }
             }
@@ -322,7 +328,7 @@ class StayboardService : InputMethodService(),
         }
         if (type != KeyType.SPACE) lastSpaceTime = 0L
         updateSuggestions()
-        updateShift()
+        if (type == KeyType.ALPHA) updateShift()
     }
 
     override fun onDeleteWord() {
@@ -339,7 +345,6 @@ class StayboardService : InputMethodService(),
             ic.deleteSurroundingText(before.length - i, 0)
         }
         updateSuggestions()
-        updateShift()
     }
 
     override fun onCursorMove(steps: Int) {
@@ -361,7 +366,6 @@ class StayboardService : InputMethodService(),
         composing.clear()
         if (learningEnabled) suggest.learn(word)
         updateSuggestions()
-        updateShift()
     }
 
     override fun onToolbarAction(action: ToolbarAction) {
