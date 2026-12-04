@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Stayboard</string>
+    <string name="ime_name">Stayboard Keyboard</string>
+    <string name="subtype_en">English (US)</string>
+    <string name="subtype_id">Indonesia</string>
+    <string name="welcome_title">Selamat datang di Stayboard</string>
+    <string name="setup_steps">1. Tap "Aktifkan Stayboard" lalu nyalakan Stayboard.\n2. Kembali ke sini, tap "Jadikan keyboard default".\n3. Buka aplikasi apa pun dan mulai mengetik.</string>
+    <string name="btn_enable">Aktifkan Stayboard</string>
+    <string name="btn_switch">Jadikan keyboard default</string>
+</resources>
