@@ -26,8 +26,11 @@ Setiap push/PR juga dibangun otomatis oleh GitHub Actions — unduh APK dari tab
 ## Roadmap
 - [x] Autocorrect + kamus bahasa Indonesia (on-device)
 - [x] Long-press angka di baris atas
-- [x] Toolbar: resize keyboard, baris angka opsional, tombol settings
+- [x] Toolbar: resize keyboard, baris angka opsional, clipboard, floating mode, settings
 - [x] Autocorrect presisi: huruf pertama dipertahankan, jarak adaptif
+- [x] Clipboard history (riwayat teks tersalin, tap untuk paste)
+- [x] Floating keyboard (melayang, bisa digeser)
+- [x] Mode terminal (Termux): huruf dikirim langsung tanpa composing
 - [ ] Gesture typing (swipe)
 - [ ] Tema & key height settings
 - [ ] Clipboard / emoji panel
