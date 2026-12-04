@@ -105,7 +105,16 @@ class StayboardService : InputMethodService(),
         root.addView(area, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val layer = PopupLayer(this, k)
         k.popupLayer = layer
-        root.addView(layer, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        // Lapisan pop-up tidak boleh MATCH_PARENT di dalam root WRAP_CONTENT:
+        // itu membuat view input terukur setinggi layar sehingga keyboard
+        // tampak nempel di atas dengan ruang kosong di bawah.
+        root.addView(layer, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        area.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+            val h = bottom - top
+            if (layer.layoutParams.height != h) {
+                layer.layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h)
+            }
+        }
         popupLayer = layer
         container = root
         keyboardArea = area
