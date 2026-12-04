@@ -24,38 +24,29 @@ class SuggestEngine(rawWords: List<String>) {
     fun suggest(input: String, maxResults: Int): List<String> {
         val query = input.trim().lowercase()
         if (query.length < 2) return emptyList()
+
+        val results = ArrayList<String>()
+
+        for (entry in entries) {
+            if (entry.word.startsWith(query)) {
+                if (!results.contains(entry.word)) results.add(entry.word)
+                if (results.size >= maxResults) return results
+            }
+        }
+
         val scored = ArrayList<Triple<Int, Int, String>>()
         for (entry in entries) {
+            if (entry.word.startsWith(query)) continue
             val distance = boundedDistance(query, entry.word, MAX_DISTANCE) ?: continue
-            val prefixPenalty = if (entry.word.startsWith(query)) 0 else 1
             val lengthPenalty = kotlin.math.abs(entry.word.length - query.length)
-            scored.add(Triple(distance * 2 + prefixPenalty + lengthPenalty, entry.rank, entry.word))
+            scored.add(Triple(distance * 2 + lengthPenalty, entry.rank, entry.word))
         }
         scored.sortWith(compareBy({ it.first }, { it.second }))
-        val results = ArrayList<String>()
         for (item in scored) {
             if (results.size >= maxResults) break
             if (!results.contains(item.third)) results.add(item.third)
         }
         return results
-    }
-
-    fun bestCorrection(input: String): String? {
-        val query = input.trim().lowercase()
-        if (query.length < 3 || isKnown(query)) return null
-        val limit = if (query.length <= 4) 1 else 2
-        val first = query[0]
-        var best: Pair<Int, String>? = null
-        for (entry in entries) {
-            val word = entry.word
-            if (word.isEmpty() || word[0] != first) continue
-            val distance = boundedDistance(query, word, limit) ?: continue
-            val score = distance * 10000 +
-                kotlin.math.abs(word.length - query.length) * 100 +
-                entry.rank
-            if (best == null || score < best.first) best = score to word
-        }
-        return best?.second
     }
 
     private fun boundedDistance(a: String, b: String, limit: Int): Int? {

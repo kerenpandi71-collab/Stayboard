@@ -34,6 +34,7 @@ class KeyboardView(context: Context) : View(context) {
     private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val bubblePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val keyRadius = dp(8f).toFloat()
 
     fun setOnKeyboardActionListener(listener: OnKeyboardActionListener) {
@@ -102,6 +103,42 @@ class KeyboardView(context: Context) : View(context) {
                 val hintY = rect.top + dp(7f) - hintPaint.ascent()
                 canvas.drawText(key.alt, hintX, hintY, hintPaint)
             }
+        }
+        drawPressPreviews(canvas)
+    }
+
+    private fun drawPressPreviews(canvas: Canvas) {
+        for (index in 0 until pressedPointers.size()) {
+            val key = pressedPointers.valueAt(index)
+            if (key.code < 0 || key.code == Codes.SPACE) continue
+            var rect: RectF? = null
+            for ((candidate, candidateRect) in keyRects) {
+                if (candidate === key) {
+                    rect = candidateRect
+                    break
+                }
+            }
+            val keyRect = rect ?: continue
+            val label = if (shifted) key.shiftedLabel else key.label
+            if (label.isEmpty()) continue
+
+            val bubbleWidth = keyRect.width() * 1.2f
+            val bubbleHeight = keyRect.height() + dp(10f)
+            var left = keyRect.centerX() - bubbleWidth / 2f
+            if (left < dp(2f)) left = dp(2f)
+            if (left + bubbleWidth > width - dp(2f)) left = width - dp(2f) - bubbleWidth
+            var top = keyRect.top - dp(16f)
+            if (top < dp(2f)) top = dp(2f)
+            val bubble = RectF(left, top, left + bubbleWidth, top + bubbleHeight)
+
+            bubblePaint.color = Color.parseColor("#4C566A")
+            canvas.drawRoundRect(bubble, keyRadius, keyRadius, bubblePaint)
+
+            textPaint.textSize = sp(26f)
+            textPaint.color = Color.parseColor("#FFFFFF")
+            val x = bubble.centerX() - textPaint.measureText(label) / 2f
+            val y = bubble.centerY() - (textPaint.ascent() + textPaint.descent()) / 2f
+            canvas.drawText(label, x, y, textPaint)
         }
     }
 
@@ -228,8 +265,8 @@ class KeyboardView(context: Context) : View(context) {
     private fun computeLayout(w: Int, h: Int) {
         keyRects.clear()
         if (rows.isEmpty() || w <= 0 || h <= 0) return
-        val pad = dp(4f)
-        val gap = dp(5f)
+        val pad = dp(3f)
+        val gap = dp(4f)
         val rowHeight = (h - pad * 2 - gap * (rows.size - 1)) / rows.size
         var top = pad.toFloat()
         for (rowKeys in rows) {
@@ -254,8 +291,8 @@ class KeyboardView(context: Context) : View(context) {
 
     private companion object {
         const val ROW_HEIGHT_DP = 56f
-        const val REPEAT_DELAY_MS = 350L
-        const val REPEAT_INTERVAL_MS = 50L
+        const val REPEAT_DELAY_MS = 250L
+        const val REPEAT_INTERVAL_MS = 40L
         const val LONG_PRESS_MS = 400L
     }
 }

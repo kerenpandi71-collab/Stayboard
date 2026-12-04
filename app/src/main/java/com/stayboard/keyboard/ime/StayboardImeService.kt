@@ -6,23 +6,16 @@ import android.content.Intent
 import android.inputmethodservice.InputMethodService
 import android.os.SystemClock
 import android.text.InputType
-import android.view.Gravity
 import android.view.KeyEvent
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
-import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.TextView
 import com.stayboard.keyboard.MainActivity
 import com.stayboard.keyboard.R
 
 class StayboardImeService : InputMethodService(), KeyboardView.OnKeyboardActionListener {
 
-    private lateinit var rootLayout: FrameLayout
-    private lateinit var normalLayout: LinearLayout
-    private lateinit var floatingPanel: LinearLayout
     private lateinit var keyboardView: KeyboardView
     private lateinit var suggestionBar: SuggestionBar
     private lateinit var toolbar: KeyboardToolbar
@@ -45,7 +38,6 @@ class StayboardImeService : InputMethodService(), KeyboardView.OnKeyboardActionL
     private var symbolMode = false
     private var heightIndex = 1
     private var numberRowEnabled = false
-    private var floatingMode = false
     private var terminalMode = false
 
     private enum class ShiftMode { OFF, ON, LOCKED }
@@ -56,17 +48,12 @@ class StayboardImeService : InputMethodService(), KeyboardView.OnKeyboardActionL
     override fun onCreateInputView(): View {
         heightIndex = prefs.getInt(KEY_HEIGHT_INDEX, 1)
         numberRowEnabled = prefs.getBoolean(KEY_NUMBER_ROW, false)
-        floatingMode = false
-
-        rootLayout = FrameLayout(this)
-        rootLayout.setBackgroundColor(android.graphics.Color.parseColor("#14171C"))
 
         toolbar = KeyboardToolbar(
             this,
             onResize = { cycleKeyboardHeight() },
             onToggleNumberRow = { toggleNumberRow() },
             onToggleClipboard = { toggleClipboard() },
-            onToggleFloating = { setFloatingMode(true) },
             onOpenSettings = { openSettings() }
         )
         toolbar.setNumberRowActive(numberRowEnabled)
@@ -82,150 +69,27 @@ class StayboardImeService : InputMethodService(), KeyboardView.OnKeyboardActionL
         keyboardView.setLayout(currentRows())
         keyboardView.setShifted(shiftMode != ShiftMode.OFF)
 
-        normalLayout = LinearLayout(this).apply {
+        val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(android.graphics.Color.parseColor("#14171C"))
         }
-        normalLayout.addView(
+        container.addView(
             toolbar,
-            linearParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40))
+            linearParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(30))
         )
-        normalLayout.addView(
+        container.addView(
             clipboardPanel,
             linearParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         )
-        normalLayout.addView(
+        container.addView(
             suggestionBar,
-            linearParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42))
+            linearParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38))
         )
-        normalLayout.addView(
+        container.addView(
             keyboardView,
             linearParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         )
-
-        floatingPanel = buildFloatingPanel()
-
-        rootLayout.addView(
-            normalLayout,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM
-            )
-        )
-        rootLayout.addView(
-            floatingPanel,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-        )
-        floatingPanel.visibility = View.GONE
-
-        return rootLayout
-    }
-
-    private fun buildFloatingPanel(): LinearLayout {
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(android.graphics.Color.parseColor("#14171C"))
-        }
-
-        val dragBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(android.graphics.Color.parseColor("#3B4250"))
-        }
-        val handle = TextView(this).apply {
-            text = "⠿ geser"
-            setTextColor(android.graphics.Color.parseColor("#C7CDD8"))
-            textSize = 14f
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-        }
-        val dock = TextView(this).apply {
-            text = "✕"
-            setTextColor(android.graphics.Color.parseColor("#C7CDD8"))
-            textSize = 16f
-            setPadding(dp(14), dp(8), dp(14), dp(8))
-            setOnClickListener { setFloatingMode(false) }
-        }
-        dragBar.addView(
-            handle,
-            linearParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        )
-        dragBar.addView(
-            dock,
-            linearParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        )
-        panel.addView(
-            dragBar,
-            linearParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        )
-        setupPanelDrag(dragBar, panel)
-        return panel
-    }
-
-    private fun setupPanelDrag(handle: View, panel: View) {
-        var lastX = 0f
-        var lastY = 0f
-        handle.setOnTouchListener { _, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    lastX = event.rawX
-                    lastY = event.rawY
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val maxX = (rootLayout.width - panel.width).coerceAtLeast(0).toFloat()
-                    val maxY = (rootLayout.height - panel.height).coerceAtLeast(0).toFloat()
-                    panel.translationX = (panel.translationX + event.rawX - lastX).coerceIn(0f, maxX)
-                    panel.translationY = (panel.translationY + event.rawY - lastY).coerceIn(0f, maxY)
-                    lastX = event.rawX
-                    lastY = event.rawY
-                    true
-                }
-                else -> false
-            }
-        }
-    }
-
-    private fun setFloatingMode(enabled: Boolean) {
-        if (floatingMode == enabled) return
-        finishComposing()
-        floatingMode = enabled
-        (keyboardView.parent as? ViewGroup)?.removeView(keyboardView)
-        if (enabled) {
-            normalLayout.visibility = View.GONE
-            floatingPanel.visibility = View.VISIBLE
-            floatingPanel.addView(
-                keyboardView,
-                linearParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            )
-            rootLayout.post {
-                rootLayout.layoutParams.height =
-                    (resources.displayMetrics.heightPixels * 0.5f).toInt()
-                floatingPanel.layoutParams.width =
-                    (resources.displayMetrics.widthPixels * 0.72f).toInt()
-                rootLayout.requestLayout()
-                floatingPanel.post {
-                    floatingPanel.translationX =
-                        (rootLayout.width - floatingPanel.width).coerceAtLeast(0).toFloat()
-                    floatingPanel.translationY =
-                        (rootLayout.height - floatingPanel.height).coerceAtLeast(0) * 0.55f
-                }
-            }
-        } else {
-            floatingPanel.visibility = View.GONE
-            floatingPanel.translationX = 0f
-            floatingPanel.translationY = 0f
-            rootLayout.layoutParams.height = ViewGroup.LayoutParams.WRAP_CONTENT
-            normalLayout.addView(
-                keyboardView,
-                3,
-                linearParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            )
-            normalLayout.visibility = View.VISIBLE
-            rootLayout.requestLayout()
-        }
+        return container
     }
 
     override fun onEvaluateFullscreenMode(): Boolean = false
@@ -356,7 +220,6 @@ class StayboardImeService : InputMethodService(), KeyboardView.OnKeyboardActionL
             ic.commitText(" ", 1)
             return
         }
-        applyAutoCorrection()
         finishComposing()
         ic.commitText(" ", 1)
         val before = ic.getTextBeforeCursor(2, 0)
@@ -374,7 +237,6 @@ class StayboardImeService : InputMethodService(), KeyboardView.OnKeyboardActionL
             ic.setComposingText(composing, 1)
             updateSuggestions()
         } else {
-            if (!terminalMode) applyAutoCorrection()
             finishComposing()
             ic.commitText(ch.toString(), 1)
         }
@@ -390,14 +252,6 @@ class StayboardImeService : InputMethodService(), KeyboardView.OnKeyboardActionL
         composing.append(word)
         ic.setComposingText(composing, 1)
         finishComposing()
-    }
-
-    private fun applyAutoCorrection() {
-        if (composing.isEmpty()) return
-        val correction = suggestEngine.bestCorrection(composing.toString()) ?: return
-        currentInputConnection?.setComposingText(correction, 1)
-        composing.clear()
-        composing.append(correction)
     }
 
     private fun finishComposing() {
@@ -487,9 +341,6 @@ class StayboardImeService : InputMethodService(), KeyboardView.OnKeyboardActionL
 
     private fun linearParams(width: Int, height: Int): LinearLayout.LayoutParams =
         LinearLayout.LayoutParams(width, height)
-
-    private fun linearParams(width: Int, height: Int, weight: Float): LinearLayout.LayoutParams =
-        LinearLayout.LayoutParams(width, height, weight)
 
     private companion object {
         const val DOUBLE_TAP_MS = 350L

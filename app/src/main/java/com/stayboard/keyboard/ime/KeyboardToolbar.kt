@@ -13,7 +13,6 @@ class KeyboardToolbar(
     private val onResize: () -> Unit,
     private val onToggleNumberRow: () -> Unit,
     private val onToggleClipboard: () -> Unit,
-    private val onToggleFloating: () -> Unit,
     private val onOpenSettings: () -> Unit,
 ) : LinearLayout(context) {
 
@@ -26,13 +25,11 @@ class KeyboardToolbar(
         val resizeButton = createButton("⤢") { onResize() }
         numberRowButton = createButton("123+") { onToggleNumberRow() }
         val clipboardButton = createButton("📋") { onToggleClipboard() }
-        val floatingButton = createButton("▣") { onToggleFloating() }
         val settingsButton = createButton("⚙") { onOpenSettings() }
 
         addView(resizeButton, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
         addView(numberRowButton, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
         addView(clipboardButton, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
-        addView(floatingButton, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
         addView(settingsButton, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
     }
 
@@ -47,7 +44,7 @@ class KeyboardToolbar(
         button.text = label
         button.gravity = Gravity.CENTER
         button.setTextColor(Color.parseColor("#C7CDD8"))
-        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         button.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         button.setOnClickListener { onClick() }
         return button
